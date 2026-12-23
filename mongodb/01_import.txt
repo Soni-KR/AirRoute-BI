@@ -1,0 +1,10 @@
+# PowerShell, depuis la racine du projet. Import idempotent, sans effacer les autres bases.
+mongoimport --db airroute_bi --collection airports --file data/clean/airports.jsonl --mode upsert
+mongoimport --db airroute_bi --collection airlines --file data/clean/airlines.jsonl --mode upsert
+mongoimport --db airroute_bi --collection routes --file data/clean/routes.jsonl --mode upsert
+# Dans mongosh :
+use airroute_bi
+show collections
+db.airports.countDocuments()
+db.airlines.countDocuments()
+db.routes.countDocuments()
