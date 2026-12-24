@@ -1,8 +1,10 @@
-// Copier les trois CSV de data/clean/ dans le dossier import du DBMS Neo4j.
+// Copier les quatre CSV de data/clean/ dans le dossier import du DBMS Neo4j.
 CREATE INDEX ar_airport_iata IF NOT EXISTS FOR (a:ARAirport) ON (a.iata);
 CREATE CONSTRAINT ar_airport_id IF NOT EXISTS FOR (a:ARAirport) REQUIRE a.id IS UNIQUE;
 CREATE CONSTRAINT ar_airline_id IF NOT EXISTS FOR (a:ARAirline) REQUIRE a.id IS UNIQUE;
 CREATE CONSTRAINT ar_country_name IF NOT EXISTS FOR (c:ARCountry) REQUIRE c.name IS UNIQUE;
+CREATE CONSTRAINT ar_route_id IF NOT EXISTS FOR (r:ARRoute) REQUIRE r.id IS UNIQUE;
+CREATE INDEX ar_bts_performance_date IF NOT EXISTS FOR ()-[p:AR_BTS_PERFORMANCE]-() ON (p.flight_date);
 
 LOAD CSV WITH HEADERS FROM 'file:///airports.csv' AS row
 MERGE (a:ARAirport {id:toInteger(row._id)})
@@ -25,7 +27,35 @@ LOAD CSV WITH HEADERS FROM 'file:///routes.csv' AS row
 MATCH (s:ARAirport {id:toInteger(row.source_id)}), (t:ARAirport {id:toInteger(row.destination_id)}), (a:ARAirline {id:toInteger(row.airline_id)})
 MERGE (s)-[r:AR_ROUTE {id:row._id}]->(t)
 SET r.airline_id=a.id, r.stops=toInteger(row.stops), r.codeshare=(row.codeshare='True'), r.equipment=CASE WHEN row.equipment IS NULL OR row.equipment='' THEN [] ELSE split(row.equipment,' ') END
+MERGE (route:ARRoute {id:row._id})
+SET route.stops=toInteger(row.stops), route.codeshare=(row.codeshare='True'),
+    route.equipment=CASE WHEN row.equipment IS NULL OR row.equipment='' THEN [] ELSE split(row.equipment,' ') END
+MERGE (a)-[:AR_OPERATES_ROUTE]->(route)
+MERGE (route)-[:AR_ROUTE_FROM]->(s)
+MERGE (route)-[:AR_ROUTE_TO]->(t)
 MERGE (a)-[:AR_OPERATES_FROM]->(s);
+
+// BTS carrier IDs belong to a separate namespace; preserve them as properties.
+LOAD CSV WITH HEADERS FROM 'file:///bts_flight_performance.csv' AS row
+MATCH (s:ARAirport {id:toInteger(row.source_id)}), (t:ARAirport {id:toInteger(row.destination_id)})
+MERGE (s)-[p:AR_BTS_PERFORMANCE {id:row._id}]->(t)
+SET p.flight_date=row.flight_date,
+    p.carrier_code=row.carrier_code,
+    p.dot_airline_id=toInteger(row.dot_airline_id),
+    p.origin_iata=row.origin_iata,
+    p.destination_iata=row.destination_iata,
+    p.flight_records=toInteger(row.flight_records),
+    p.operated_flights=toInteger(row.operated_flights),
+    p.cancelled_flights=toInteger(row.cancelled_flights),
+    p.diverted_flights=toInteger(row.diverted_flights),
+    p.cancellation_rate=toFloat(row.cancellation_rate),
+    p.departure_delay_observations=toInteger(row.departure_delay_observations),
+    p.departure_delayed_15=toInteger(row.departure_delayed_15),
+    p.average_departure_delay_min=toFloat(row.average_departure_delay_min),
+    p.arrival_delay_observations=toInteger(row.arrival_delay_observations),
+    p.arrival_delayed_15=toInteger(row.arrival_delayed_15),
+    p.average_arrival_delay_min=toFloat(row.average_arrival_delay_min),
+    p.arrival_delay_rate=toFloat(row.arrival_delay_rate);
 
 MATCH (s:ARAirport)-[r:AR_ROUTE]->(t:ARAirport) WHERE r.stops=0
 WITH s,t,count(r) AS n,collect(DISTINCT r.airline_id) AS carriers
@@ -34,4 +64,6 @@ SET d.route_count=n,d.carriers=carriers;
 
 MATCH (a:ARAirport) RETURN count(a);
 MATCH (a:ARAirline) RETURN count(a);
+MATCH (r:ARRoute) RETURN count(r);
 MATCH ()-[r:AR_ROUTE]->() RETURN count(r);
+MATCH ()-[p:AR_BTS_PERFORMANCE]->() RETURN count(p);
