@@ -2,12 +2,14 @@
 mongoimport --db airroute_bi --collection airports --file data/clean/airports.jsonl --mode upsert
 mongoimport --db airroute_bi --collection airlines --file data/clean/airlines.jsonl --mode upsert
 mongoimport --db airroute_bi --collection routes --file data/clean/routes.jsonl --mode upsert
+mongoimport --db airroute_bi --collection bts_flight_performance --file data/clean/bts_flight_performance.jsonl --mode upsert
 # Dans mongosh :
 use airroute_bi
 show collections
 db.airports.countDocuments()
 db.airlines.countDocuments()
 db.routes.countDocuments()
+db.bts_flight_performance.countDocuments()
 db.airports.createIndex({iata:1})
 db.airports.createIndex({country:1})
 db.airports.createIndex({location:"2dsphere"})
@@ -15,3 +17,5 @@ db.routes.createIndex({source_id:1,stops:1})
 db.routes.createIndex({destination_id:1})
 db.routes.createIndex({airline_id:1})
 db.routes.createIndex({source_country:1,destination_country:1})
+db.bts_flight_performance.createIndex({flight_date:1,carrier_code:1})
+db.bts_flight_performance.createIndex({source_id:1,destination_id:1,flight_date:1})

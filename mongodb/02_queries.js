@@ -25,3 +25,14 @@ db.airports.createIndex({iata:1})
 db.airports.find({iata:"TUN"}).explain("executionStats")
 db.airports.createIndex({location:"2dsphere"})
 db.airports.aggregate([{$geoNear:{near:{type:"Point",coordinates:[10.2272,36.851]},distanceField:"distance_m",spherical:true}},{$limit:5}])
+// BTS. Dix liaisons aeroport avec le plus de vols observes en juin 2014.
+db.bts_flight_performance.aggregate([
+  {$group:{_id:{origin:"$origin_iata",destination:"$destination_iata"},flights:{$sum:"$flight_records"},cancelled:{$sum:"$cancelled_flights"}}},
+  {$sort:{flights:-1,_id.origin:1,_id.destination:1}},{$limit:10}
+])
+// BTS. Taux de retard d'arrivee par compagnie (retard >= 15 min / arrivees observees).
+db.bts_flight_performance.aggregate([
+  {$group:{_id:{carrier:"$carrier_code",dot_airline_id:"$dot_airline_id"},flights:{$sum:"$flight_records"},arrival_observations:{$sum:"$arrival_delay_observations"},arrival_delayed_15:{$sum:"$arrival_delayed_15"},weighted_arrival_delay:{$sum:{$multiply:["$average_arrival_delay_min","$arrival_delay_observations"]}},cancelled:{$sum:"$cancelled_flights"}}},
+  {$project:{_id:0,carrier:"$_id.carrier",dot_airline_id:"$_id.dot_airline_id",flights:1,cancelled:1,cancellation_rate:{$divide:["$cancelled","$flights"]},average_arrival_delay_min:{$cond:[{$gt:["$arrival_observations",0]},{$divide:["$weighted_arrival_delay","$arrival_observations"]},null]},arrival_delay_rate:{$cond:[{$gt:["$arrival_observations",0]},{$divide:["$arrival_delayed_15","$arrival_observations"]},null]}}},
+  {$sort:{arrival_delay_rate:-1,carrier:1}},{$limit:10}
+])

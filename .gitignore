@@ -3,3 +3,6 @@ __pycache__/
 .ipynb_checkpoints/
 .env
 *.pyc
+data/raw/bts_on_time_2014_06.csv
+data/clean/bts_flight_performance.csv
+data/clean/bts_flight_performance.jsonl

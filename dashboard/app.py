@@ -14,11 +14,13 @@ try:
     def cypher(query, **params):
         return neo_results(driver, database, query, **params)
 
-    cols = st.columns(4)
+    cols = st.columns(5)
     for col, name, label in zip(cols, ["airports","airlines","routes"], ["Aéroports","Compagnies","Routes"]):
         col.metric(label, db[name].count_documents({}))
     count = cypher("MATCH ()-[r:AR_DIRECT]->() RETURN count(r) AS n")[0]["n"]
     cols[3].metric("Liaisons directes", count)
+    performance_count = db["bts_flight_performance"].count_documents({})
+    cols[4].metric("Groupes de vols BTS", performance_count)
     if not count:
         st.warning("Vérifiez les imports avant de lancer les analyses.")
 
@@ -26,8 +28,15 @@ try:
     if view == "MongoDB":
         title = st.selectbox("Analyse", list(MONGO))
         collection, stages = MONGO[title]
-        frame = pd.DataFrame(mongo_results(db, title))
-        st.dataframe(frame, hide_index=True)
+        if collection not in db.list_collection_names():
+            frame = pd.DataFrame()
+            st.warning("Importez d'abord le dataset correspondant pour afficher cette analyse.")
+        else:
+            frame = pd.DataFrame(mongo_results(db, title))
+            if frame.empty:
+                st.info("Aucun résultat pour cette analyse.")
+            else:
+                st.dataframe(frame, hide_index=True)
         if len(frame.columns) == 2:
             numbers = frame.select_dtypes(include="number").columns
             if len(numbers) == 1:
@@ -35,8 +44,15 @@ try:
         pipeline = ",\n  ".join(json.dumps(s, ensure_ascii=False) for s in stages)
         st.code(f"db.{collection}.aggregate([\n  {pipeline}\n])", language="javascript")
     elif view == "Neo4j":
-        query = CYPHER[st.selectbox("Analyse", list(CYPHER))]
-        st.dataframe(cypher(query), hide_index=True)
+        title = st.selectbox("Analyse", list(CYPHER))
+        query = CYPHER[title]
+        rows = cypher(query)
+        if title.startswith(("Vols BTS", "Retards et annulations BTS")) and not rows:
+            st.warning("Importez d'abord le CSV BTS dans Neo4j pour afficher cette analyse.")
+        elif rows:
+            st.dataframe(rows, hide_index=True)
+        else:
+            st.info("Aucun résultat pour cette analyse.")
         st.code(query, language="cypher")
     elif view == "Graphe":
         query = """MATCH (:ARAirport {iata:'TUN'})-[r:AR_DIRECT]->(b:ARAirport)
