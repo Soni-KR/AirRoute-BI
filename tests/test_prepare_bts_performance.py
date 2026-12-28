@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-script_path = Path(__file__).resolve().parents[1] / "bts" / "prepare_bts_performance.py"
+script_path = Path(__file__).resolve().parents[1] / "analysis" / "prepare_bts_performance.py"
 spec = importlib.util.spec_from_file_location("prepare_bts_performance", script_path)
 prepare_module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(prepare_module)

@@ -1,0 +1,28 @@
+# Cluster MongoDB partitionné minimal (chapitre 2) : 1 serveur de configuration, 2 shards, 1 routeur.
+# Démonstration sur un seul poste : chaque replica set n'a qu'un membre, donc pas de haute disponibilité.
+name: airroute-sharding
+
+x-node: &node
+  image: mongo:7.0
+  volumes:
+    - ../data/clean:/import:ro
+    - .:/scripts:ro
+
+services:
+  config:
+    <<: *node
+    container_name: airroute-config
+    command: mongod --configsvr --replSet cfg --port 27017 --bind_ip_all --wiredTigerCacheSizeGB 0.25
+  shard1:
+    <<: *node
+    container_name: airroute-shard1
+    command: mongod --shardsvr --replSet s1 --port 27017 --bind_ip_all --wiredTigerCacheSizeGB 0.25
+  shard2:
+    <<: *node
+    container_name: airroute-shard2
+    command: mongod --shardsvr --replSet s2 --port 27017 --bind_ip_all --wiredTigerCacheSizeGB 0.25
+  router:
+    <<: *node
+    container_name: airroute-router
+    command: mongos --configdb cfg/config:27017 --port 27017 --bind_ip_all
+    depends_on: [config, shard1, shard2]

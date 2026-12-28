@@ -38,14 +38,14 @@ MONGO = {
                                                 {"$divide":["$arrival_delayed_15","$arrival_observations"]},None]},
                  "average_arrival_delay_min":{"$cond":[{"$gt":["$arrival_observations",0]},
                                                        {"$divide":["$weighted_arrival_delay","$arrival_observations"]},None]}}},
-    {"$sort":{"arrival_delay_rate":-1,"carrier":1}},{"$limit":10}]),
+    {"$sort":{"arrival_delay_rate":-1,"carrier":1}}]),
 "Routes au départ de Tunis":("airports",[
     {"$match":{"iata":"TUN"}},{"$lookup":{"from":"routes","localField":"_id","foreignField":"source_id","as":"routes"}},
     {"$unwind":"$routes"},{"$lookup":{"from":"airports","localField":"routes.destination_id","foreignField":"_id","as":"destination"}},
     {"$unwind":"$destination"},{"$project":{"_id":0,"destination":"$destination.name","iata":"$destination.iata","country":"$destination.country","stops":"$routes.stops"}},
     {"$sort":{"iata":1,"destination":1,"country":1,"stops":1}},{"$limit":20}]),
 "Aéroports proches de Tunis (bonus géospatial)":("airports",[
-    {"$geoNear":{"near":{"type":"Point","coordinates":[10.2272,36.851]},"distanceField":"distance_m","maxDistance":500000,"spherical":True}},
+    {"$geoNear":{"near":{"type":"Point","coordinates":[10.2272,36.851]},"distanceField":"distance_m","minDistance":1,"maxDistance":500000,"spherical":True}},
     {"$project":{"_id":0,"airport":"$name","iata":1,"distance_km":{"$round":[{"$divide":["$distance_m",1000]},1]}}},
     {"$limit":10}])
 }
@@ -82,20 +82,45 @@ RETURN carrier,dot_airline_id,flights,cancelled,
        CASE WHEN observed=0 THEN null ELSE weighted_arrival_delay/observed END AS average_arrival_delay_min,
        CASE WHEN observed=0 THEN null ELSE toFloat(delayed)/observed END AS arrival_delay_rate
 ORDER BY arrival_delay_rate DESC,carrier LIMIT 10""",
+"Communautés du réseau (Louvain, GDS)":"""MATCH (a:ARConnected)
+WITH a.community AS communaute,a.country AS pays,count(*) AS n ORDER BY n DESC,pays
+WITH communaute,sum(n) AS aeroports,collect(pays)[0..4] AS pays_principaux
+RETURN communaute,aeroports,pays_principaux ORDER BY aeroports DESC LIMIT 10""",
+"Points de passage obligés (intermédiarité, GDS)":"""MATCH (a:ARConnected) WHERE a.betweenness_rank<=15
+RETURN a.betweenness_rank AS rang,a.name AS aeroport,a.iata AS iata,a.country AS pays,
+       COUNT { (a)-[:AR_DIRECT]->() } AS destinations ORDER BY rang""",
 "Routes détaillées par compagnie":"""MATCH (a:ARAirline)-[:AR_OPERATES_ROUTE]->(r:ARRoute)-[:AR_ROUTE_FROM]->(s:ARAirport),
       (r)-[:AR_ROUTE_TO]->(t:ARAirport)
 RETURN a.name AS airline,s.iata AS origin,t.iata AS destination,r.stops AS stops,
        r.codeshare AS codeshare
 ORDER BY airline,origin,destination LIMIT 25"""
 }
-PATH="""MATCH (a:ARAirport {iata:$source}),(b:ARAirport {iata:$destination})
-WHERE a<>b
-MATCH p=shortestPath((a)-[:AR_DIRECT*1..6]->(b))
-RETURN [n IN nodes(p) | coalesce(n.iata,n.name)] AS itinerary,length(p) AS segments,length(p)-1 AS connections
-ORDER BY segments LIMIT 1"""
-def mongo_results(db,title):
-    coll,pipeline=MONGO[title]
-    return list(db[coll].aggregate(pipeline))
-def neo_results(driver,database,query,**params):
-    with driver.session(database=database) as s:
-        return s.run(query,**params).data()
+NETWORK = """MATCH (a:ARAirport {iata:$iata})-[r:AR_DIRECT]->(b:ARAirport)
+RETURN b.name AS destination, b.iata AS iata, b.country AS pays, r.distance_km AS km, size(r.carriers) AS compagnies,
+       a.latitude AS lat0, a.longitude AS lon0, b.latitude AS lat, b.longitude AS lon
+ORDER BY compagnies DESC, destination"""
+
+# À nombre de vols égal, on garde l'itinéraire le plus court en kilomètres.
+FEWEST_FLIGHTS = """MATCH (a:ARAirport {iata:$source}), (b:ARAirport {iata:$destination})
+MATCH p=allShortestPaths((a)-[:AR_DIRECT*1..8]->(b))
+WITH nodes(p) AS stops, reduce(d=0.0, r IN relationships(p) | d+r.distance_km) AS km
+RETURN [n IN stops | n.iata] AS codes, km, [n IN stops | n.latitude] AS lats, [n IN stops | n.longitude] AS lons
+ORDER BY km LIMIT 1"""
+
+SHORTEST_KM = """MATCH (a:ARConnected {iata:$source}), (b:ARConnected {iata:$destination})
+CALL gds.shortestPath.dijkstra.stream('ar_network',
+  {sourceNode:a, targetNode:b, relationshipWeightProperty:'distance_km'})
+YIELD totalCost, nodeIds
+WITH totalCost AS km, [i IN nodeIds | gds.util.asNode(i)] AS stops
+RETURN [n IN stops | n.iata] AS codes, km, [n IN stops | n.latitude] AS lats, [n IN stops | n.longitude] AS lons"""
+
+DAILY = [
+    {"$group": {"_id": "$flight_date", "retards": {"$sum": "$arrival_delayed_15"},
+                "arrivees": {"$sum": "$arrival_delay_observations"}}},
+    {"$setWindowFields": {"sortBy": {"_id": 1}, "output": {
+        "r7": {"$sum": "$retards", "window": {"documents": [-6, 0]}},
+        "a7": {"$sum": "$arrivees", "window": {"documents": [-6, 0]}}}}},
+    {"$project": {"_id": 0, "jour": "$_id", "taux": {"$divide": ["$retards", "$arrivees"]},
+                  "taux_7j": {"$divide": ["$r7", "$a7"]}}},
+    {"$sort": {"jour": 1}},
+]

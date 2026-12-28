@@ -1,0 +1,51 @@
+# MongoDB + Neo4j (avec le plugin Graph Data Science) pour AirRoute BI.
+# Ports et mot de passe : voir .env.example.
+name: airroute-bi
+
+services:
+  mongo:
+    image: mongo:7.0
+    container_name: airroute-mongo
+    ports:
+      - "127.0.0.1:${MONGO_PORT:-27017}:27017"
+    volumes:
+      - mongo_data:/data/db
+      - ./data/clean:/import:ro
+      - ./mongodb:/scripts:ro
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  neo4j:
+    image: neo4j:5
+    container_name: airroute-neo4j
+    ports:
+      - "127.0.0.1:${NEO4J_HTTP_PORT:-7474}:7474"
+      - "127.0.0.1:${NEO4J_BOLT_PORT:-7687}:7687"
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?Copier .env.example vers .env}
+      # Le plugin GDS est placé une fois dans ./plugins par load_all.py. NEO4J_PLUGINS le
+      # téléchargerait à chaque démarrage : impossible à lancer sans réseau.
+      NEO4J_dbms_security_procedures_unrestricted: gds.*
+      NEO4J_server_directories_import: /csv
+      NEO4J_server_memory_heap_initial__size: 512m
+      NEO4J_server_memory_heap_max__size: 1536m
+      NEO4J_server_memory_pagecache_size: 512m
+      # Neo4j Browser doit connaître le port Bolt publié sur la machine.
+      NEO4J_server_bolt_advertised__address: localhost:${NEO4J_BOLT_PORT:-7687}
+    volumes:
+      - neo4j_data:/data
+      - ./plugins:/plugins
+      - ./data/clean:/csv:ro
+      - ./neo4j:/scripts:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:7474 || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+volumes:
+  mongo_data:
+  neo4j_data:
