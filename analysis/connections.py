@@ -29,3 +29,20 @@ def neo():
     )
     driver.verify_connectivity()
     return driver, os.getenv("NEO4J_DATABASE", "neo4j")
+
+
+def ensure_graph(session) -> None:
+    """Le graphe GDS vit en mémoire : Neo4j le perd à chaque redémarrage. On le recrée s'il manque."""
+    from neo4j.exceptions import ClientError
+
+    def exists() -> bool:
+        return session.run("CALL gds.graph.exists('ar_network') YIELD exists RETURN exists").single()["exists"]
+
+    if exists():
+        return
+    try:
+        session.run("CALL gds.graph.project('ar_network', 'ARConnected', "
+                    "{AR_DIRECT:{properties:['distance_km','route_count']}})").consume()
+    except ClientError:
+        if not exists():  # sinon, une autre page vient de le créer
+            raise

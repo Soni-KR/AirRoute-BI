@@ -102,7 +102,7 @@ Pour finir : MongoDB est très bien pour compter, et Neo4j pour suivre des liens
    docker compose up -d
    .\.venv\Scripts\python -m streamlit run dashboard/app.py
    ```
-3. Ouvrir les trois vues de la démonstration une fois.
+3. Attendre une minute, puis ouvrir les trois vues de la démonstration une fois.
 4. Ouvrir `AirRoute-BI.pptx`.
 
 Ne jamais lancer `docker compose down -v` : cela efface les données.

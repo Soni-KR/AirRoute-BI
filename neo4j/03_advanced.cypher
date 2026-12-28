@@ -2,6 +2,7 @@
 // Avec Docker le plugin est installé automatiquement. Avec Neo4j Desktop : onglet Plugins > Graph Data Science.
 
 // G0. Ne garder que les aéroports ayant au moins une liaison, puis charger le graphe en mémoire.
+// Ce graphe disparaît quand Neo4j redémarre : relancer G0 avant d'exécuter G4 ou G5 à la main.
 MATCH (a:ARAirport) WHERE EXISTS { (a)-[:AR_DIRECT]-() } SET a:ARConnected;
 CALL gds.graph.drop('ar_network', false) YIELD graphName RETURN graphName;
 CALL gds.graph.drop('ar_undirected', false) YIELD graphName RETURN graphName;

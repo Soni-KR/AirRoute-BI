@@ -62,9 +62,12 @@ def test_distance_is_plausible(stores):
 
 
 def test_dijkstra_is_never_longer_than_fewest_flights(stores):
+    from connections import ensure_graph
     from queries import FEWEST_FLIGHTS, SHORTEST_KM
 
     _, session = stores
+    session.run("CALL gds.graph.drop('ar_network', false)").consume()  # comme après un redémarrage de Neo4j
+    ensure_graph(session)
     for source, destination in (("TUN", "CPT"), ("TUN", "JFK"), ("CDG", "LAX")):
         parameters = {"source": source, "destination": destination}
         fewest = session.run(FEWEST_FLIGHTS, parameters).single()
