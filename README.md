@@ -1,110 +1,132 @@
 # AirRoute BI
 
-Projet Advanced Business Intelligence — Analyse du réseau aérien mondial avec MongoDB, Neo4j et Streamlit.
+Projet Advanced Business Intelligence (3 IA, ENSI) : analyse du réseau aérien mondial et de la ponctualité des vols avec **MongoDB** et **Neo4j**.
 
-## 1. Jeux de données
+Équipe : Assil, Mourad, Mouhaned.
 
-Données historiques OpenFlights (routes de juin 2014) :
+## 1. Questions posées
 
-- 7 698 aéroports
-- 6 161 compagnies aériennes
-- 66 632 routes aériennes
+| Question | Base utilisée |
+|---|---|
+| Quels pays, compagnies et avions dominent le réseau ? | MongoDB |
+| Quelles compagnies et quels aéroports sont le plus en retard ? | MongoDB |
+| Comment aller de Tunis au Cap, en moins de vols ou en moins de kilomètres ? | Neo4j |
+| Quels aéroports sont indispensables au réseau ? Que se passe-t-il s'ils ferment ? | Neo4j (GDS) |
+| Les aéroports centraux sont-ils plus souvent en retard ? | Les deux |
 
-Deuxième source : le jeu de données mensuel **Reporting Carrier On-Time Performance** du Bureau of Transportation Statistics (BTS), limité à juin 2014. Il décrit les vols domestiques sans escale déclarés aux États-Unis, avec notamment les aéroports origine/destination, la compagnie, les retards, les annulations et les déroutements. Il apporte des observations opérationnelles que le réseau OpenFlights ne contient pas.
+## 2. Jeux de données
 
-## 2. Installation
+| Source | Contenu | Volume | Période |
+|---|---|---|---|
+| [OpenFlights](https://openflights.org/data) | aéroports, compagnies, routes du monde entier | 7 698 / 6 161 / 66 632 après nettoyage | routes de juin 2014 |
+| [BTS On-Time Performance](https://www.transtats.bts.gov/TableInfo.asp?gnoyr_VQ=FGJ&QO_fu146_anzr=b0-gvzr) | vols intérieurs américains : retards, annulations, déroutements | 502 617 vols | juin 2014 |
 
-Prérequis : Python, MongoDB, MongoDB Compass, MongoDB Database Tools et Neo4j Desktop.
+Les deux sources sont prises **au même mois** et reliées par le code IATA des aéroports.
+
+## 3. Installation rapide (Docker)
+
+Prérequis : Python 3.11 ou plus, Docker Desktop.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-```
-
-## 3. Prétraitement et BTS
-
-Le notebook `01_Preprocessing.ipynb` présente l'exploration et le nettoyage d'OpenFlights. Le script `bts/prepare_bts_performance.py` transforme l'extrait BTS téléchargé localement.
-
-- `data/raw/` : données originales.
-- `data/clean/` : données préparées pour MongoDB et Neo4j.
-- Le fichier BTS brut n'est pas inclus dans le dépôt. Depuis la page officielle [BTS TranStats — On-Time Performance](https://www.transtats.bts.gov/DL_SelectFields.asp?gnoyr_VQ=FGJ&QO_fu146_anzr=b0-gvzr), sélectionner **June 2014** et les champs `FL_DATE`, `OP_UNIQUE_CARRIER`, `OP_CARRIER_AIRLINE_ID`, `ORIGIN`, `DEST`, `DEP_DELAY`, `ARR_DELAY`, `CANCELLED` et `DIVERTED`, puis enregistrer le CSV sous `data/raw/bts_on_time_2014_06.csv`. Le script accepte aussi les noms de champs équivalents `FlightDate`, `Reporting_Airline`, `DOT_ID_Reporting_Airline`, `DepDelay` et `ArrDelay`.
-- Depuis la racine du projet, exécuter :
-
-```powershell
-python bts/prepare_bts_performance.py
-```
-
-- Le script exige `data/clean/airports.jsonl`, vérifie les colonnes BTS, ne rapproche que les codes IATA présents sur un seul aéroport OpenFlights et écrit `data/clean/bts_flight_performance.jsonl` et `.csv`. Il affiche les enregistrements hors période, les codes non rapprochés ou ambigus et le nombre de groupes produits. Les fichiers bruts BTS et les sorties générées ne doivent pas être ajoutés au dépôt.
-
-Les données nettoyées sont déjà disponibles. Il n'est pas nécessaire de réexécuter le notebook.
-
-## 4. MongoDB
-
-1. Démarrer MongoDB.
-2. Préparer d'abord les fichiers BTS comme indiqué à la section précédente, puis exécuter les commandes d'importation de `mongodb/01_import.txt` depuis PowerShell. L'import BTS utilise la collection `bts_flight_performance`.
-3. Ouvrir MongoDB Compass et se connecter à `mongodb://localhost:27017`.
-4. Sélectionner la base `airroute_bi`.
-5. Exécuter les commandes de vérification et de création des index dans MongoDB Shell.
-6. Exécuter les requêtes de `mongodb/02_queries.js` dans MongoDB Shell.
-
-## 5. Neo4j
-
-1. Créer et démarrer un DBMS dans Neo4j Desktop.
-2. Préparer d'abord les fichiers BTS, puis copier les quatre fichiers CSV (`airports.csv`, `airlines.csv`, `routes.csv`, `bts_flight_performance.csv`) de `data/clean/` dans le dossier `import` du DBMS.
-3. Ouvrir Neo4j Browser.
-4. Exécuter les instructions de `neo4j/01_import.cypher`.
-5. Exécuter les requêtes de `neo4j/02_queries.cypher`.
-
-Le graphe modélise chaque route OpenFlights avec un nœud `ARRoute` lié à son aéroport de départ, à son aéroport d'arrivée et à sa compagnie ; cela permet d'interroger explicitement quel transporteur exploite quelle route. Les vols observés sont des relations `AR_BTS_PERFORMANCE` entre les nœuds aéroports, portant la date et le code transporteur BTS. Les identifiants DOT des transporteurs ne sont pas confondus avec les identifiants des compagnies OpenFlights.
-
-## 6. Dashboard
-
-Démarrer MongoDB et Neo4j, puis exécuter depuis la racine du projet :
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-$env:NEO4J_PASSWORD="votre_mot_de_passe"
+Copy-Item .env.example .env
+python load_all.py
 streamlit run dashboard/app.py
 ```
 
-Le dashboard est accessible à l'adresse http://localhost:8501.
+`load_all.py` télécharge une seule fois le fichier BTS (25 Mo) et le plugin Neo4j GDS (65 Mo), démarre MongoDB et Neo4j, charge les données et lance toutes les analyses. Avec les images Docker, le premier lancement peut être long : **le faire avant le jour de la validation**. Ensuite, tout fonctionne sans réseau. Le script peut être relancé sans créer de doublons.
 
-Fonctionnalités :
+- Dashboard : http://localhost:8501
+- Neo4j Browser : http://localhost:7474 (utilisateur `neo4j`, mot de passe dans `.env`)
+- MongoDB Compass : `mongodb://localhost:27017`
 
-- Analyse MongoDB
-- Analyse Neo4j
-- Visualisation du graphe aérien
-- Recherche d'itinéraires
-- Comparaison du réseau OpenFlights avec les volumes de vols et les indicateurs BTS de juin 2014
+Si un port est déjà pris, le changer dans `.env` (port **et** URI).
 
-L'importation des données est nécessaire uniquement lors de la configuration initiale.
+<details>
+<summary>Installation sans Docker (MongoDB local et Neo4j Desktop)</summary>
 
-## 7. Correspondance avec les notions du cours
+1. Télécharger le mois de **juin 2014** depuis [BTS TranStats](https://www.transtats.bts.gov/DL_SelectFields.asp?gnoyr_VQ=FGJ&QO_fu146_anzr=b0-gvzr) avec les champs `FL_DATE`, `OP_UNIQUE_CARRIER`, `OP_CARRIER_AIRLINE_ID`, `ORIGIN`, `DEST`, `DEP_DELAY`, `ARR_DELAY`, `CANCELLED`, `DIVERTED`, et l'enregistrer sous `data/raw/bts_on_time_2014_06.csv`.
+2. `python analysis/prepare_bts_performance.py`
+3. MongoDB : suivre [mongodb/01_import.md](mongodb/01_import.md).
+4. Neo4j Desktop : installer le plugin *Graph Data Science*, copier les quatre CSV de `data/clean/` dans le dossier `import`, puis exécuter `neo4j/01_import.cypher` et `neo4j/03_advanced.cypher`.
+5. Renseigner `.env`, puis `python analysis/cross_analysis.py`.
 
-- **Chapitre 1 — NoSQL :** comparer deux modèles complémentaires et justifier leurs cas d'usage. Le projet illustre surtout la variété des données et les compromis de modélisation ; il ne prétend pas démontrer le passage à l'échelle ou la tolérance aux pannes d'un cluster distribué.
-- **Chapitre 2 — Modèle documentaire :** collections MongoDB séparées pour les aéroports, compagnies, routes et performances BTS ; les équipements et la géolocalisation sont des propriétés documentaires structurées.
-- **Chapitre 3 — CRUD :** imports, lectures, filtres, projections, mises à jour et suppressions de démonstration sont dans `mongodb/01_import.txt` et `mongodb/02_queries.js`.
-- **Chapitre 4 — Agrégation :** les requêtes MongoDB montrent `$match`, `$group`, `$sort`, `$limit`, `$lookup`, `$unwind`, `$project` et `$geoNear`.
-- **Chapitre 5 — Neo4j :** les scripts montrent des nœuds et relations typés, `MATCH`, `MERGE`, agrégations, chemins, contraintes et index. Les relations BTS portent leur date et leur code transporteur pour préserver ces dimensions.
+</details>
 
-Les index géospatiaux, le traitement de données externes et l'intégration du graphe avec les performances constituent des extensions. La sharding MongoDB, la haute disponibilité et les caractéristiques CAP/BASE sont à analyser dans le rapport comme notions, et non à présenter comme des fonctions déployées par ce projet.
+## 4. Contenu du dépôt
 
-## 8. Définitions et limites
+| Chemin | Rôle |
+|---|---|
+| `01_Preprocessing.ipynb` | exploration et nettoyage d'OpenFlights |
+| `analysis/prepare_bts_performance.py` | agrégation BTS par jour, compagnie et liaison |
+| `mongodb/01_import.md`, `01_indexes.js` | import, export, index |
+| `mongodb/02_queries.js` | 25 requêtes sur les notions du cours |
+| `mongodb/03_advanced.js` | notions MongoDB hors cours |
+| `neo4j/01_import.cypher` | contraintes, index, import du graphe |
+| `neo4j/02_queries.cypher` | 18 requêtes sur les notions du cours |
+| `neo4j/03_advanced.cypher` | algorithmes de graphe (GDS) |
+| `analysis/cross_analysis.py` | analyse croisée et robustesse du réseau |
+| `analysis/benchmark.py` | même question posée aux deux bases |
+| `sharding/` | cluster partitionné : 2 shards, 1 serveur de configuration, 1 routeur |
+| `dashboard/` | dashboard Streamlit, 7 vues |
+| `presentation/` | diapositives, texte de chacun, questions possibles |
+| `tests/` | tests unitaires, cohérence entre les bases, dashboard |
 
-- Un groupe de performance est agrégé par date, code de compagnie BTS et paire d'aéroports OpenFlights après rapprochement.
-- `flight_records` compte les enregistrements BTS, annulations incluses ; `operated_flights` retire les annulations.
-- Un retard est défini comme au moins 15 minutes. Le taux de retard à l'arrivée utilise les arrivées non annulées pour lesquelles `ArrDelay` est renseigné. Les moyennes sont calculées uniquement sur les retards observés.
-- Le taux d'annulation est calculé sur l'ensemble des enregistrements du groupe. Le taux de retard et le taux d'annulation ont donc des dénominateurs différents.
-- Les codes IATA ambigus ou absents d'OpenFlights ne sont pas fusionnés ; consultez le rapport du script avant d'interpréter les résultats.
-- OpenFlights décrit un réseau historique mondial, tandis que BTS couvre les vols domestiques sans escale déclarés aux États-Unis. La comparaison porte uniquement sur les aéroports et liaisons rapprochés et ne représente ni tous les vols mondiaux ni un horaire réservable. Les routes OpenFlights ne constituent pas des comptages de vols.
-- Les codes compagnies et identifiants DOT BTS restent propres à BTS ; aucune correspondance supposée vers les identifiants OpenFlights n'est appliquée.
+## 5. Correspondance avec le cours
 
-## 9. Sources et attribution
+| Cours | Où dans le projet |
+|---|---|
+| Chapitre 1, NoSQL | choix de deux modèles complémentaires, benchmark |
+| Chapitre 2, modélisation et sharding | références entre collections, tableaux et GeoJSON imbriqués, `sharding/` |
+| Chapitre 3, CRUD | `02_queries.js` Q1 à Q13, import et export |
+| Chapitre 4, agrégation | `02_queries.js` Q14 à Q23 |
+| Indexation (`explain`) | `02_queries.js` Q24 et Q25 |
+| Neo4j, Cypher, modélisation | `01_import.cypher`, `02_queries.cypher` |
 
-- https://openflights.org/data
-- https://github.com/jpatokal/openflights/tree/master/data
-- https://www.transtats.bts.gov/TableInfo.asp?gnoyr_VQ=FGJ&QO_fu146_anzr=b0-gvzr
-- https://transtats.bts.gov/DL_SelectFields.asp?gnoyr_VQ=FGJ&QO_fu146_anzr=b0-gvzr
+**Au-delà du cours :** validation `$jsonSchema`, `$facet`, `$setWindowFields`, `$bucket`, `$geoNear`, `$graphLookup`, vue matérialisée `$merge` ; PageRank, intermédiarité, Louvain, Dijkstra et composantes connexes avec Neo4j GDS ; échange de résultats entre les deux bases ; dashboard ; tests automatiques.
 
-OpenFlights indique les licences ODbL et DbCL pour ses données. Pour BTS, citer le Bureau of Transportation Statistics et vérifier les conditions affichées lors du téléchargement ; ne pas présenter la licence OpenFlights comme couvrant le fichier BTS.
+## 6. Modèle Neo4j
+
+```text
+(:ARAirline)-[:AR_OPERATES_ROUTE]->(:ARRoute)-[:AR_ROUTE_FROM|AR_ROUTE_TO]->(:ARAirport)
+(:ARAirport)-[:AR_DIRECT {distance_km, route_count, carriers}]->(:ARAirport)
+(:ARAirport)-[:AR_BTS_PERFORMANCE {flight_date, carrier_code, flight_records, ...}]->(:ARAirport)
+(:ARAirport)-[:AR_IN_COUNTRY]->(:ARCountry)<-[:AR_BASED_IN]-(:ARAirline)
+```
+
+`AR_DIRECT` résume toutes les routes sans escale entre deux aéroports : c'est la relation utilisée pour les chemins et les algorithmes.
+
+## 7. Résultats
+
+- **Ponctualité** : 26,4 % des vols américains de juin 2014 arrivent avec au moins 15 minutes de retard, de 4,5 % (Hawaiian) à 33,2 % (American Eagle).
+- **Indexation** : la recherche des 84 routes au départ de Tunis lit 66 632 documents sans index, 84 avec index, 0 avec une requête couverte.
+- **Itinéraire Tunis - Le Cap** : 2 vols par Amsterdam (11 471 km) ou 4 vols par Ouagadougou, Accra et Windhoek (8 687 km).
+- **Points de passage** : Anchorage est 4e mondial en intermédiarité avec seulement 34 destinations, car il relie l'Alaska au reste du réseau.
+- **Robustesse** : fermer les 100 aéroports les plus centraux (3 % du réseau) laisse 71 % des aéroports reliés ; 100 fermetures au hasard en laissent 95 %.
+- **Analyse croisée** (149 aéroports américains) : les aéroports centraux sont un peu plus souvent en retard (Spearman 0,21) mais annulent nettement moins (-0,50).
+- **Parcours jusqu'à 3 vols depuis Tunis** : même résultat dans les deux bases (2 448 aéroports), en 9 ms avec Neo4j, 90 ms avec MongoDB niveau par niveau et 863 ms avec `$graphLookup`. À un seul vol, les temps sont équivalents. Mesure sur un seul poste, à refaire avec `python analysis/benchmark.py`.
+
+## 8. Tests
+
+```powershell
+python -m pytest tests
+```
+
+Les tests d'intégration vérifient que MongoDB et Neo4j contiennent les mêmes volumes et les mêmes totaux. Ils sont ignorés si les bases ne sont pas démarrées.
+
+## 9. Définitions et limites
+
+- **Retard** : au moins 15 minutes. Les taux sont recalculés à partir des effectifs, jamais par moyenne de moyennes.
+- **Taux d'annulation** : rapporté à tous les vols programmés. Le taux de retard ne porte que sur les vols dont le retard est connu.
+- OpenFlights décrit un réseau mondial historique ; BTS ne couvre que les vols **intérieurs américains** déclarés. L'analyse croisée ne concerne donc que les aéroports américains.
+- Une route OpenFlights n'est pas un nombre de vols, et les itinéraires affichés ne sont pas réservables.
+- Un seul mois est étudié : les résultats ne décrivent pas les autres saisons, et une corrélation ne prouve pas une cause.
+- Les codes compagnies BTS ne sont pas rapprochés des identifiants OpenFlights, faute de correspondance fiable.
+- La démonstration de sharding tourne sur une seule machine : elle montre la répartition et le routage, pas la haute disponibilité.
+
+## 10. Sources et licences
+
+- OpenFlights : https://openflights.org/data et https://github.com/jpatokal/openflights (ODbL et DbCL).
+- Bureau of Transportation Statistics, Reporting Carrier On-Time Performance : https://www.transtats.bts.gov
