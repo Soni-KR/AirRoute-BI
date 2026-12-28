@@ -1,39 +1,6 @@
-# Préparer la validation
+# Questions possibles
 
-Date : 29 ou 30 janvier 2027, entre 13 h et 16 h 15 (créneau envoyé par le professeur).
-
-## Qui présente quoi (proposition)
-
-| Partie | Diapositives | Présente | Doit savoir montrer |
-|---|---|---|---|
-| Sujet, données, architecture | 1 à 4 | Mourad | le notebook, le schéma des données |
-| MongoDB | 5 à 8 | Assil | `02_queries.js`, `03_advanced.js`, le sharding |
-| Neo4j, analyse croisée, conclusion | 9 à 15 | Mouhaned | Neo4j Browser, GDS, `cross_analysis.py` |
-
-Le projet compte comme note d'examen : chacun doit pouvoir répondre sur **les deux** bases. Échangez vos parties au moins une fois en répétition.
-
-## La veille
-
-1. `docker compose up -d`, puis `python -m pytest tests` : tout doit passer.
-2. `streamlit run dashboard/app.py` et ouvrir les sept vues une fois.
-3. Exporter la présentation en PDF, au cas où il n'y aurait pas de réseau.
-4. Ne pas faire `docker compose down -v` : l'option `-v` efface les données.
-
-## Démonstration (5 minutes)
-
-1. Dashboard, **Itinéraire** : TUN vers CPT (Le Cap). Comparer « moins de vols » et « moins de kilomètres ».
-2. Neo4j Browser (http://localhost:7474), pour voir le graphe :
-   ```cypher
-   MATCH p=(:ARAirport {iata:'TUN'})-[:AR_DIRECT]->(:ARAirport) RETURN p
-   ```
-3. mongosh, l'effet de l'index (`docker exec -it airroute-mongo mongosh airroute_bi`) :
-   ```javascript
-   db.routes.find({ source_id: 287 }).hint({ $natural: 1 }).explain("executionStats").executionStats.totalDocsExamined
-   db.routes.find({ source_id: 287 }).explain("executionStats").executionStats.totalDocsExamined
-   ```
-4. Dashboard, **Analyse croisée** : la question qui a besoin des deux bases.
-
-## Questions probables
+Chacun doit pouvoir répondre sur les **deux** bases.
 
 **Pourquoi deux bases ?**
 MongoDB regroupe et filtre des documents ; Neo4j suit des relations. Les questions de quantité vont à la première, les questions de chemin à la seconde. Le coût est réel : les données sont dupliquées et il faut garder les deux bases cohérentes. Nos tests vérifient que les totaux sont égaux.
@@ -70,3 +37,18 @@ Non. Chaque shard n'a qu'un membre et tout tourne sur une machine. La démonstra
 
 **Pourquoi une clé hachée ?**
 Elle répartit bien les données même si les identifiants se suivent. En contrepartie, une recherche par intervalle sur `source_id` interroge tous les shards.
+
+## Montrer une requête en direct
+
+Le graphe de Tunis, dans Neo4j Browser (http://localhost:7474, ou le port `NEO4J_HTTP_PORT` de `.env`) :
+
+```cypher
+MATCH p=(:ARAirport {iata:'TUN'})-[:AR_DIRECT]->(:ARAirport) RETURN p
+```
+
+L'effet d'un index, dans `docker exec -it airroute-mongo mongosh airroute_bi` :
+
+```javascript
+db.routes.find({ source_id: 287 }).hint({ $natural: 1 }).explain("executionStats").executionStats.totalDocsExamined
+db.routes.find({ source_id: 287 }).explain("executionStats").executionStats.totalDocsExamined
+```

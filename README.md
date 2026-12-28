@@ -71,6 +71,7 @@ Si un port est déjà pris, le changer dans `.env` (port **et** URI).
 | `analysis/benchmark.py` | même question posée aux deux bases |
 | `sharding/` | cluster partitionné : 2 shards, 1 serveur de configuration, 1 routeur |
 | `dashboard/` | dashboard Streamlit, 7 vues |
+| `presentation/` | diapositives, texte de chacun, questions possibles |
 | `tests/` | tests unitaires, cohérence entre les bases, dashboard |
 
 ## 5. Correspondance avec le cours
