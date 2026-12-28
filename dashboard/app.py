@@ -9,7 +9,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "analysis"))
-from connections import mongo, neo  # noqa: E402
+from connections import ensure_graph, mongo, neo  # noqa: E402
 from cross_analysis import JOIN, MIN_FLIGHTS  # noqa: E402
 from queries import CYPHER, DAILY, FEWEST_FLIGHTS, MONGO, NETWORK, SHORTEST_KM  # noqa: E402
 
@@ -37,6 +37,8 @@ def mongo_frame(collection: str, pipeline: list) -> pd.DataFrame:
 def cypher(query: str, **params) -> list[dict]:
     driver, database = connections()[1]
     with driver.session(database=database) as session:
+        if "'ar_network'" in query:
+            ensure_graph(session)
         return session.run(query, **params).data()
 
 
